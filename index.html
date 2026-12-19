@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Starry Night - بناء متدرج وتوهج مستمر</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #060913;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #eef3ff;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: rgba(9, 14, 28, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      z-index: 10;
+    }
+    button {
+      background: rgba(255, 224, 130, 0.18);
+      color: #fff3c4;
+      border: 1px solid rgba(255, 224, 130, 0.4);
+      border-radius: 999px;
+      padding: 4px 12px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    button:hover { background: rgba(255, 224, 130, 0.3); }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <span id="stageLabel">1. السماء...</span>
+    <button id="replayBtn">إعادة البناء</button>
+  </div>
+  <canvas id="scene"></canvas>
+
+  <script>
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    const stageLabel = document.getElementById('stageLabel');
+    const replayBtn = document.getElementById('replayBtn');
+
+    let startTime = performance.now();
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    replayBtn.addEventListener('click', () => {
+      startTime = performance.now();
+    });
+
+    const stars = Array.from({ length: 85 }, () => ({
+      x: Math.random(),
+      y: Math.random() * 0.56,
+      r: 1.4 + Math.random() * 2.8,
+      phase: Math.random() * Math.PI * 2,
+      speed: 2.2 + Math.random() * 3.5
+    }));
+
+    const swirls = [
+      { x: 0.34, y: 0.26, turns: 3.4, maxR: 125, rot: 0.4 },
+      { x: 0.62, y: 0.22, turns: 3.0, maxR: 98, rot: -0.7 },
+      { x: 0.20, y: 0.40, turns: 2.5, maxR: 72, rot: 1.2 },
+      { x: 0.50, y: 0.38, turns: 2.8, maxR: 84, rot: -0.2 }
+    ];
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function drawSwirl(cx, cy, maxR, turns, rot, alpha, pulse, tSec) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tSec * 0.18 + rot);
+
+      const steps = 110;
+      for (let i = 0; i < steps; i++) {
+        const p = i / steps;
+        const angle = p * Math.PI * 2 * turns;
+        const r = p * maxR;
+        const x = Math.cos(angle) * r;
+        const y = Math.sin(angle) * r * 0.68;
+        const size = (1 - p * 0.55) * 9.5;
+
+        const glow = 0.65 + 0.35 * Math.sin(tSec * 3.4 - p * 9 + rot);
+        ctx.fillStyle = i % 3 === 0
+          ? `rgba(255, 224, 110, ${alpha * glow * pulse})`
+          : `rgba(110, 198, 255, ${alpha * 0.85 * glow})`;
+
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function draw(now) {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const elapsed = (now - startTime) * 0.001;
+      const tSec = now * 0.001;
+
+      // مراحل الظهور المتدرجة (تبقى مرسومة وتستمر بالتوهج للأبد)
+      const skyP = easeOutCubic(clamp01(elapsed / 2.0));
+      const cosmosP = easeOutCubic(clamp01((elapsed - 1.5) / 2.6));
+      const mountainP = easeOutCubic(clamp01((elapsed - 3.6) / 2.2));
+      const housesP = easeOutCubic(clamp01((elapsed - 5.2) / 2.0));
+
+      if (elapsed < 2.0) stageLabel.textContent = '1. بناء السماء...';
+      else if (elapsed < 4.2) stageLabel.textContent = '2. الدوامات والنجوم والقمر...';
+      else if (elapsed < 6.0) stageLabel.textContent = '3. الجبل...';
+      else if (elapsed < 7.5) stageLabel.textContent = '4. البيوت...';
+      else stageLabel.textContent = 'توهج مستمر ✨';
+
+      ctx.clearRect(0, 0, vw, vh);
+
+      // 1) السماء
+      if (skyP > 0) {
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, vh * 0.78);
+        skyGrad.addColorStop(0, '#071129');
+        skyGrad.addColorStop(0.52, '#133263');
+        skyGrad.addColorStop(1, '#24588a');
+        ctx.save();
+        ctx.globalAlpha = skyP;
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, vw, vh * skyP);
+
+        // ضربات فرشاة ليلية خفيفة في السماء
+        for (let i = 0; i < 28; i++) {
+          const bx = ((i * 173) % 1000) / 1000 * vw;
+          const by = ((i * 97) % 520) / 1000 * vh;
+          const wave = Math.sin(tSec * 1.5 + i) * 14;
+          ctx.strokeStyle = 'rgba(130, 198, 255, 0.14)';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(bx - 35 + wave, by);
+          ctx.quadraticCurveTo(bx + wave, by - 10, bx + 38 + wave, by + 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 2) الدوامات + النجوم + القمر (مع توهج لا يتوقف)
+      if (cosmosP > 0) {
+        const pulse = 0.85 + 0.25 * Math.sin(tSec * 3.2);
+
+        // الدوامات
+        for (const s of swirls) {
+          drawSwirl(
+            s.x * vw,
+            s.y * vh,
+            s.maxR * Math.min(vw, vh) / 720,
+            s.turns,
+            s.rot,
+            cosmosP * 0.72,
+            pulse,
+            tSec
+          );
+        }
+
+        // النجوم
+        for (const st of stars) {
+          const twinkle = 0.55 + 0.45 * Math.sin(tSec * st.speed + st.phase);
+          const sx = st.x * vw;
+          const sy = st.y * vh;
+
+          ctx.save();
+          ctx.globalAlpha = cosmosP * twinkle;
+          ctx.shadowColor = '#ffe47a';
+          ctx.shadowBlur = 16 * twinkle;
+          ctx.fillStyle = '#fff3b8';
+          ctx.beginPath();
+          ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // القمر المتوهج
+        const moonX = vw * 0.82;
+        const moonY = vh * 0.18;
+        const moonR = Math.min(vw, vh) * 0.068;
+
+        ctx.save();
+        ctx.globalAlpha = cosmosP;
+        const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 3.6 * pulse);
+        halo.addColorStop(0, 'rgba(255, 240, 165, 0.95)');
+        halo.addColorStop(0.35, 'rgba(255, 210, 90, 0.35)');
+        halo.addColorStop(1, 'rgba(255, 190, 60, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, moonR * 3.6 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowColor = '#ffd859';
+        ctx.shadowBlur = 32;
+        ctx.fillStyle = '#fff0a8';
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3) الجبل
+      if (mountainP > 0) {
+        const baseY = vh * 0.88;
+        const peakOffset = (1 - mountainP) * vh * 0.35;
+
+        ctx.save();
+        ctx.globalAlpha = mountainP;
+
+        // سلسلة جبلية خلفية
+        ctx.fillStyle = '#11223d';
+        ctx.beginPath();
+        ctx.moveTo(0, vh);
+        ctx.lineTo(0, vh * 0.66 + peakOffset);
+        ctx.lineTo(vw * 0.22, vh * 0.48 + peakOffset);
+        ctx.lineTo(vw * 0.46, vh * 0.62 + peakOffset);
+        ctx.lineTo(vw * 0.72, vh * 0.46 + peakOffset);
+        ctx.lineTo(vw, vh * 0.64 + peakOffset);
+        ctx.lineTo(vw, vh);
+        ctx.closePath();
+        ctx.fill();
+
+        // الجبل الرئيسي الأمامي
+        const mGrad = ctx.createLinearGradient(0, vh * 0.44, 0, baseY);
+        mGrad.addColorStop(0, '#1d3254');
+        mGrad.addColorStop(1, '#0b1424');
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        ctx.moveTo(-20, vh);
+        ctx.lineTo(vw * 0.14, vh * 0.56 + peakOffset);
+        ctx.lineTo(vw * 0.36, vh * 0.44 + peakOffset);
+        ctx.lineTo(vw * 0.58, vh * 0.65 + peakOffset);
+        ctx.lineTo(vw * 0.84, vh * 0.53 + peakOffset);
+        ctx.lineTo(vw + 20, vh * 0.70 + peakOffset);
+        ctx.lineTo(vw + 20, vh);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // 4) البيوت مع نوافذ متوهجة لا تتوقف
+      if (housesP > 0) {
+        const groundY = vh * 0.84;
+        const lift = (1 - housesP) * 90;
+        const winGlow = 0.75 + 0.25 * Math.sin(tSec * 4.2);
+
+        const houses = [
+          { x: 0.12, w: 84, h: 66, roof: '#3c2538' },
+          { x: 0.26, w: 108, h: 82, roof: '#2d223d' },
+          { x: 0.44, w: 76, h: 58, roof: '#422836' },
+          { x: 0.63, w: 116, h: 86, roof: '#2b2542' },
+          { x: 0.79, w: 92, h: 70, roof: '#3a243b' }
+        ];
+
+        ctx.save();
+        ctx.globalAlpha = housesP;
+
+        // أرضية القرية
+        ctx.fillStyle = '#09101c';
+        ctx.fillRect(0, groundY + lift, vw, vh - groundY);
+
+        for (let i = 0; i < houses.length; i++) {
+          const hObj = houses[i];
+          const hx = hObj.x * vw - hObj.w * 0.5;
+          const hy = groundY - hObj.h + lift;
+
+          // جدار البيت
+          ctx.fillStyle = '#141c2e';
+          ctx.fillRect(hx, hy, hObj.w, hObj.h);
+
+          // السقف
+          ctx.fillStyle = hObj.roof;
+          ctx.beginPath();
+          ctx.moveTo(hx - 10, hy);
+          ctx.lineTo(hx + hObj.w * 0.5, hy - 34);
+          ctx.lineTo(hx + hObj.w + 10, hy);
+          ctx.closePath();
+          ctx.fill();
+
+          // النوافذ المتوهجة
+          const cols = 2;
+          const rows = 2;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const wx = hx + 16 + c * (hObj.w - 46);
+              const wy = hy + 14 + r * 26;
+              const flicker = 0.8 + 0.2 * Math.sin(tSec * 5 + i * 1.7 + r + c);
+
+              ctx.save();
+              ctx.shadowColor = '#ffbe3b';
+              ctx.shadowBlur = 18 * winGlow * flicker;
+              ctx.fillStyle = `rgba(255, 214, 92, ${0.88 * flicker})`;
+              ctx.fillRect(wx, wy, 14, 14);
+              ctx.restore();
+            }
+          }
+        }
+
+        ctx.restore();
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
